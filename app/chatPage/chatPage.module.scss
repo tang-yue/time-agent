@@ -35,10 +35,26 @@
   min-height: 0;
 }
 
+.personContainer {
+  width: 200px;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .personImage {
   width: 200px;
   height: auto;
   // margin-bottom: 60px;
+  animation: float 3s ease-in-out infinite;
+}
+
+.personCanvas {
+  width: 200px;
+  height: 200px;
+  display: block;
+  object-fit: contain;
   animation: float 3s ease-in-out infinite;
 }
 
@@ -80,6 +96,16 @@
     height: 100%;
     object-fit: contain;
   }
+}
+
+.pagButton {
+  width: 120px;
+  height: 120px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: block;
+  object-fit: contain;
 }
 
 .arrowContainer {
@@ -235,7 +261,7 @@
   position: relative;
   height: 14px;
   flex: 1;
-  background: transparent;
+  background: #efefef;
   border-radius: 0;
   overflow: hidden;
 }

@@ -18,6 +18,7 @@ import treasureBoxImg from '../assets/images/treasure-box.png'
 import boxOpenImg from '../assets/images/box-open.png'
 import { voiceover } from '@/lib/utils/voiceover'
 import { addStudyTime, addRestTime, addQuestionCount } from '@/lib/utils/reportStorage'
+import { usePAGPlayer } from '@/lib/hooks/usePAGPlayer'
 
 export default function ChatPage() {
   const [isSessionActive, setIsSessionActive] = useState(false)
@@ -26,6 +27,7 @@ export default function ChatPage() {
   const [messageContent, setMessageContent] = useState(voiceover.welcomeText)
   const [isBoxOpened, setIsBoxOpened] = useState(false)
   const [isSilence, setIsSilence] = useState(true)
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false) // 音频播放状态
   
   // 流式TTS播放（用于接收WebSocket文本片段）
   const streamingTTS = useStreamingTTS({
@@ -40,6 +42,58 @@ export default function ChatPage() {
   const showRewardRef = useRef<(() => void) | null>(null)
   // 使用 ref 跟踪配置是否已发送，确保只发送一次
   const hasSentConfigRef = useRef(false)
+  // PAG 动画播放器 - 用于按钮动效
+  const pagButtonPlayer = usePAGPlayer({
+    loop: true, // 按钮动画循环播放
+    onError: (error) => {
+      console.error('PAG 按钮动画播放错误:', error)
+    },
+  })
+  
+  // PAG 动画播放器 - 用于其他动效
+  const pagPlayer = usePAGPlayer({
+    loop: false,
+    onComplete: () => {
+      console.log('PAG 动画播放完成')
+    },
+    onError: (error) => {
+      console.error('PAG 动画播放错误:', error)
+    },
+  })
+  
+  // 按钮容器的 ref
+  const buttonCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  // 人物动画 canvas 的 ref
+  const personCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  
+  // PAG 动画播放器 - 用于人物说话动效
+  const pagPersonPlayer = usePAGPlayer({
+    loop: true, // 说话动画循环播放
+    onError: (error) => {
+      console.error('PAG 人物动画播放错误:', error)
+    },
+  })
+  
+  // 初始化按钮 PAG 动画
+  useEffect(() => {
+    if (buttonCanvasRef.current && !isSessionActive) {
+      // 播放按钮 PAG 动画（循环播放）
+      pagButtonPlayer.play('/pag/voice-input.pag', buttonCanvasRef.current).catch((error) => {
+        console.warn('按钮 PAG 动画播放失败:', error)
+      })
+    } else if (isSessionActive) {
+      // 会话激活时停止按钮动画
+      pagButtonPlayer.stop()
+    }
+    
+    // 清理函数
+    return () => {
+      if (!isSessionActive) {
+        pagButtonPlayer.stop()
+      }
+    }
+  }, [isSessionActive, pagButtonPlayer])
+  
   // 音频录制器
   const audioRecorder = useAudioRecorder({
     onAudioRecorded: (base64AudioData: string) => {
@@ -153,7 +207,7 @@ export default function ChatPage() {
       if (phaseTask.getIsStarted()) return
       console.log('onTaskPlan12345', taskPlan)
       taskPlan.phases.forEach((phase: any) => {
-        phase.duration = 10
+        phase.duration = 60
       })
       setTaskPlan(taskPlan)
       const phasesText = taskPlan?.phases
@@ -242,8 +296,12 @@ export default function ChatPage() {
           streamingTTS.interrupt()
           await playAudio.play({ type: 'text', content: messageContent })
           sendBasicInfo(basicInfo)
+          // 播放 voice-input.pag 动效
+          // await pagPlayer.play('/pag/voice-input.pag').catch((error) => {
+          //   console.warn('PAG 动画播放失败，继续执行:', error)
+          // })
           await audioRecorder.start()
-        }, 1000)
+        }, 500)
         // 发送后清除配置数据，避免重复发送
         clearBasicInfo()
       }
@@ -398,35 +456,48 @@ export default function ChatPage() {
             </button>
           </div>
         ) : (
-          /* 正常阶段：显示小人 */
-          <Image
-            src={personImg}
-            alt="时间代理人"
-            width={200}
-            height={200}
-            className={styles.personImage}
-            priority
-          />
+          /* 正常阶段：显示小人或说话动画 */
+          <div className={styles.personContainer}>
+            {/* 当播放音频时显示 PAG 动画 */}
+            {isAudioPlaying ? (
+              <canvas
+                ref={personCanvasRef}
+                className={styles.personCanvas}
+                style={{
+                  width: '200px',
+                  height: '200px',
+                }}
+              />
+            ) : (
+              /* 其他时候显示静态图片 */
+              <Image
+                src={personImg}
+                alt="时间代理人"
+                width={200}
+                height={200}
+                className={styles.personImage}
+                priority
+              />
+            )}
+          </div>
         )}
       </div>
       
       {/* 底部按钮区域 */}
-      {!phaseTask.isRewardPhase && (
+      {(
         <div className={styles.buttonContainer}>
-          {/* 播放按钮 */}
-          <button 
-            className={styles.playButton}
+          {/* PAG 动效按钮 */}
+          <canvas
+            ref={buttonCanvasRef}
+            className={styles.pagButton}
             onClick={handleStartSession}
-            disabled={isSessionActive}
-          >
-            <Image
-              src={playingImg}
-              alt="开始"
-              width={120}
-              height={120}
-              priority
-            />
-          </button>
+            style={{
+              width: '120px',
+              height: '120px',
+              cursor: isSessionActive ? 'not-allowed' : 'pointer',
+              pointerEvents: isSessionActive ? 'none' : 'auto',
+            }}
+          />
           
           {/* 箭头指示 */}
           {!isSessionActive && (

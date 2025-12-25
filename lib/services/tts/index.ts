@@ -18,7 +18,7 @@ export function createTTSService(config: TTSConfig) {
           provider: 'baidu',
           apiKey: config.apiKey,
           secretKey: config.apiSecret,
-          voice: '5976', // 度丫丫
+          voice: '4147', // 度丫丫
           pitch: 8, // 提高音调，模拟多啦A梦
         })
 
