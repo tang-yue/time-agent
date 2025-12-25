@@ -11,6 +11,7 @@ import { resetReportData } from '@/lib/utils/reportStorage'
 const grades = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级']
 const habitOptions = ['一般', '较好', '非常好']
 const scoreOptions = ['一般', '较好', '非常好']
+const xueersiOptions = ['是', '否']
 
 export default function ParentSettingPage() {
   const router = useRouter()
@@ -19,6 +20,7 @@ export default function ParentSettingPage() {
   const [grade, setGrade] = useState('')
   const [xiguan, setXiguan] = useState('')
   const [chengji, setChengji] = useState('')
+  const [xueersiAccount, setXueersiAccount] = useState('') // 关联学而思账号：是/否
   const [isGradeDropdownOpen, setIsGradeDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -61,7 +63,8 @@ export default function ParentSettingPage() {
       grade,
       xiguan,
       chengji,
-      time_range: getTimeRange()
+      time_range: getTimeRange(),
+      xueersi_account: xueersiAccount || undefined // 关联学而思账号：是/否
     }
     resetReportData()
 
@@ -193,6 +196,26 @@ export default function ParentSettingPage() {
               <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.5" />
               <path d="M8 4V8L11 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
+          </div>
+        </div>
+
+        {/* 关联学而思账号 */}
+        <div className={styles.formItem}>
+          <label className={styles.label} style={{ color: '#b6adad' }}>关联学而思账号</label>
+          <div className={styles.radioGroup}>
+            {xueersiOptions.map((option) => (
+              <label key={option} className={styles.radioItem}>
+                <input
+                  type="radio"
+                  name="xueersi_account"
+                  value={option}
+                  checked={xueersiAccount === option}
+                  onChange={(e) => setXueersiAccount(e.target.value)}
+                  className={styles.radioInput}
+                />
+                <span className={styles.radioLabel} style={{ color: '#b6adad' }}>{option}</span>
+              </label>
+            ))}
           </div>
         </div>
       </div>

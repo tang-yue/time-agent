@@ -37,6 +37,7 @@ interface AppState {
     xiguan: string
     chengji: string
     time_range: string
+    xueersi_account?: string // 学而思账号（可选）
   } | null
   setBasicInfo: (info: AppState['basicInfo']) => void
   clearBasicInfo: () => void
