@@ -57,6 +57,8 @@ export function usePhaseTask(
   const remainingTimeRef = useRef<number>(0)
   // 防止 onPhaseEnd 重复调用
   const hasCalledPhaseEndRef = useRef<boolean>(false)
+  // 防止 onPhaseStart 重复调用 - 记录已触发 onPhaseStart 的阶段索引
+  const hasCalledPhaseStartRef = useRef<number>(-1)
 
   const currentPhase = currentPhaseIndex >= 0 && currentPhaseIndex < phases.length
     ? phases[currentPhaseIndex]
@@ -79,6 +81,13 @@ export function usePhaseTask(
     if (index < 0 || index >= phases.length) {
       return
     }
+    
+    // 防止重复调用 onPhaseStart（同一个阶段只触发一次）
+    if (hasCalledPhaseStartRef.current === index) {
+      console.warn(`阶段 ${index} 的 onPhaseStart 已经调用过，跳过重复调用`)
+      return
+    }
+    
     setIsStarted(true)
     clearTimer()
     
@@ -94,6 +103,8 @@ export function usePhaseTask(
     pausedTimeRef.current = 0
     // 重置 onPhaseEnd 调用标志
     hasCalledPhaseEndRef.current = false
+    // 标记当前阶段已调用 onPhaseStart
+    hasCalledPhaseStartRef.current = index
 
     // 触发阶段开始回调
     onPhaseStart?.(phase, index)

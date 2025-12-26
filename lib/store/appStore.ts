@@ -72,7 +72,7 @@ export const useAppStore = create<AppState>()(
         connectionStatus: 'disconnected' as const,
         error: null,
         taskPlan: mockTaskPlan,
-        currentTaskPlan: mockTaskPlan.phases[0],
+        currentTaskPlan: mockTaskPlan?.phases?.[0],
         setTaskPlan: (taskPlan) => set({ taskPlan }),
         setCurrentTaskPlan: (currentTaskPlan) => set({ currentTaskPlan }),
         

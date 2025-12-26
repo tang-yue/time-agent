@@ -149,6 +149,7 @@ export default function ChatPage() {
       // 阶段开始：播放 startText
       console.log(phase, 'phase----phase111')
       setMessageContent(phase.startText)
+      streamingTTS.stop()
       streamingTTS.interrupt()
       setTimeout(async () => {
         streamingTTS.interrupt()
@@ -163,6 +164,14 @@ export default function ChatPage() {
       setTimeout(async () => {
         streamingTTS.interrupt()
         await playAudio.play({ type: 'text', content: phase.endText })
+        setTimeout(async () => {
+          if (showRewardRef.current) {
+            showRewardRef.current()
+          }setMessageContent('我是一个神秘的宝箱，点击我看看吧！')
+          streamingTTS.interrupt()
+          await playAudio.play({ type: 'text', content: '我是一个神秘的宝箱，点击我看看吧！' })
+          setIsBoxOpened(false)
+        }, 1000)
       }, 1000)
       
       // 记录阶段时间到localStorage
@@ -174,21 +183,19 @@ export default function ChatPage() {
       }
       
       // 等待播放完成后显示奖励页面
-      setTimeout(() => {
-        if (showRewardRef.current) {
-          showRewardRef.current()
-        }
-        setIsBoxOpened(false)
-      }, 1000)
+      
     },
     onPhaseComplete: (phase, index) => {
-      // 阶段完成（点击宝箱后）：增加星星
-      const isLastPhase = index === mockTaskPlan.phases.length - 1
-      addStars(isLastPhase ? 5 : 1)
+      // 阶段完成（点击宝箱后）
+      setMessageContent('')
+      setIsBoxOpened(false)
+      // 注意：addStars 已经在 handleTreasureBoxClick 中执行，这里不再重复执行
     },
     onAllPhasesComplete: async () => {
       // 所有阶段完成
       await audioRecorder.stop();
+      setMessageContent('主人你今天的表现太棒了！让我们下次再见吧！')
+      await playAudio.play({ type: 'text', content: '主人你今天的表现太棒了！让我们下次再见吧！' })
       console.log('所有阶段任务完成！')
     },
   })
@@ -272,10 +279,10 @@ export default function ChatPage() {
       console.log('4567890', phasesText)
       // play 方法内部会自动等待 TTS 服务初始化完成
       setTimeout(async () => {
-      streamingTTS.interrupt()
-      await playAudio.play({ type: 'text', content: playPhasesText })
-      await playAudio.play({ type: 'text', content: '请问需要调整吗？' })
-      await audioRecorder.start()
+        streamingTTS.interrupt()
+        await playAudio.play({ type: 'text', content: playPhasesText })
+        await playAudio.play({ type: 'text', content: '请问需要调整吗？' })
+        await audioRecorder.start()
       }, 1000)
       // 2. 提取 phases 数组中的 desc 和 duration，拼接成指定格式
     },
@@ -337,10 +344,18 @@ export default function ChatPage() {
   const handleTreasureBoxClick = () => {
     if (!isBoxOpened) {
       setIsBoxOpened(true)
+      
+      // 立即执行增加星星逻辑
+      const currentIndex = phaseTask.currentPhaseIndex
+      if (currentIndex >= 0 && taskPlan?.phases) {
+        const isLastPhase = currentIndex === taskPlan.phases.length - 1
+        addStars(isLastPhase ? taskPlan.phases.length : 1)
+      }
+      
       // 点击后完成奖励，触发下一阶段
       setTimeout(() => {
         phaseTask.completeReward()
-      }, 500)
+      }, 1500)
     }
   }
 
@@ -349,13 +364,13 @@ export default function ChatPage() {
   }
 
   // 计算总时长（用于进度条）
-  const totalDuration = mockTaskPlan.phases.reduce((sum, phase) => sum + phase.duration, 0)
+  const totalDuration = taskPlan?.phases?.reduce((sum: number, phase: any) => sum + phase.duration, 0)
   
   // 计算已完成阶段的时长
   const completedDuration = phaseTask.currentPhaseIndex >= 0
-    ? mockTaskPlan.phases
-        .slice(0, phaseTask.currentPhaseIndex)
-        .reduce((sum, phase) => sum + phase.duration, 0) +
+    ? taskPlan?.phases
+        ?.slice(0, phaseTask.currentPhaseIndex)
+        ?.reduce((sum: number, phase: any) => sum + phase.duration, 0) +
       (phaseTask.currentPhase ? phaseTask.currentPhase.duration - phaseTask.remainingTime : 0)
     : 0
 
@@ -388,14 +403,14 @@ export default function ChatPage() {
       {/* 顶部进度条 */}
       {phaseTask.currentPhaseIndex >= 0 && (
         <div className={styles.progressBarContainer}>
-          {mockTaskPlan.phases.map((phase, index) => {
+          {taskPlan?.phases.map((phase: any, index: number) => {
             const isActive = index === phaseTask.currentPhaseIndex
             const isCompleted = index < phaseTask.currentPhaseIndex
             const phaseProgress = isActive ? phaseTask.progress : isCompleted ? 1 : 0
             
             return (
               <div
-                key={phase.id}
+                key={index}
                 className={styles.progressBarItem}
                 style={{
                   flex: phase.duration / totalDuration,
@@ -416,12 +431,12 @@ export default function ChatPage() {
       )}
       
       {/* 消息展示区域 */}
-      {!phaseTask.isRewardPhase && (
+      {(!isBoxOpened) &&(
         <div className={styles.messageContainer}>
-          <div className={styles.messageBubble}>
+          {messageContent && (<div className={styles.messageBubble}>
             <p className={styles.messageText}>{messageContent}</p>
-          </div>
-          {(
+          </div>)}
+          {messageContent && (
             <div className={styles.messageArrow}>
               <Image
                 src={arrowImg}
@@ -430,8 +445,7 @@ export default function ChatPage() {
                 height={24}
                 className={styles.arrowImage}
               />
-            </div>
-          )}
+            </div>)}
         </div>
       )}
       
@@ -468,7 +482,7 @@ export default function ChatPage() {
                   height: '200px',
                 }}
               />
-            ) : (
+            ) : (!isBoxOpened) && (
               /* 其他时候显示静态图片 */
               <Image
                 src={personImg}

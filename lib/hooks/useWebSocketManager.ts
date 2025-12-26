@@ -99,7 +99,18 @@ export function useWebSocketManager({
         onPlanConfirm(data.data)
       }
     }
-
+    if (data.type === 'heartbeat') {
+      console.log('Received heartbeat event')
+      // sendMessage(JSON.stringify({
+      //   type: "heartbeat",
+      //   session_id: "33c644e250dd5f795bba4c48",
+      //   sequence: 516,
+      //   timestamp: Date.now(),
+      //   data: {
+      //     ping: true
+      //   }
+      // }))
+    }
 
     // 可以在这里添加更多消息类型的处理逻辑
     switch (data.type) {
