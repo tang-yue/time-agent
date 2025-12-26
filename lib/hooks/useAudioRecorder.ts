@@ -7,7 +7,7 @@ const BUFFER_SIZE = 100000
 // VAD 配置
 const SILENCE_THRESHOLD = 0.01      // 静音阈值（RMS值）
 const SILENCE_DURATION = 3000       // 静音持续时间（毫秒）
-const SPEECH_THRESHOLD = 0.1       // 语音阈值（高于此值认为有声音）
+const SPEECH_THRESHOLD = 0.09       // 语音阈值（高于此值认为有声音）
 
 type UseAudioRecorderParams = {
   onAudioRecorded: (base64: string) => void;
@@ -29,14 +29,37 @@ export default function useAudioRecorder({
   const lastVADCheckTimeRef = useRef<number>(0);
   const VAD_CHECK_INTERVAL = 100;  // VAD检测间隔（毫秒），避免过于频繁
 
-  let buffer = new Uint8Array();
+  // 使用 ref 存储 buffer，避免闭包问题
+  const bufferRef = useRef<Uint8Array>(new Uint8Array());
 
   const appendToBuffer = (newData: Uint8Array) => {
-    const newBuffer = new Uint8Array(buffer.length + newData.length);
-    newBuffer.set(buffer);
-    newBuffer.set(newData, buffer.length);
-    buffer = newBuffer;
+    const currentBuffer = bufferRef.current;
+    const newBuffer = new Uint8Array(currentBuffer.length + newData.length);
+    newBuffer.set(currentBuffer);
+    newBuffer.set(newData, currentBuffer.length);
+    bufferRef.current = newBuffer;
   };
+
+  // 发送当前 buffer 中的所有数据（用于静音时立即发送）
+  const flushBuffer = useCallback(() => {
+    const currentBuffer = bufferRef.current;
+    if (currentBuffer.length > 0) {
+      // 复制当前 buffer 的所有数据
+      const toSend = new Uint8Array(currentBuffer);
+      // 清空 buffer
+      bufferRef.current = new Uint8Array(0);
+
+      // 转换为 base64 并发送
+      try {
+        const regularArray = String.fromCharCode(...toSend);
+        const base64 = btoa(regularArray);
+        console.log(`静音触发，立即发送已积攒的音频片段，大小: ${toSend.length} 字节`);
+        onAudioRecorded(base64);
+      } catch (error) {
+        console.error('发送音频数据失败:', error);
+      }
+    }
+  }, [onAudioRecorded]);
 
   // 计算音频能量（RMS - Root Mean Square）
   const calculateRMS = useCallback((audioData: Int16Array): number => {
@@ -51,8 +74,13 @@ export default function useAudioRecorder({
   }, []);
 
   const handleAudioData = (data: Iterable<number>) => {
+    // console.log(data, 'data----data00000')
+
     const uint8Array = new Uint8Array(data);
     const now = Date.now();
+
+    // 先添加数据到 buffer（确保数据被保存）
+    appendToBuffer(uint8Array);
 
     // VAD 检测（限制检测频率）
     if (now - lastVADCheckTimeRef.current >= VAD_CHECK_INTERVAL) {
@@ -78,10 +106,16 @@ export default function useAudioRecorder({
           } else {
             const silenceDuration = now - silenceStartTimeRef.current;
             if (silenceDuration >= SILENCE_DURATION && !isSilentRef.current) {
-              // 静音超过1秒，且之前不是静音状态
+              // 静音超过阈值，且之前不是静音状态
               isSilentRef.current = true;
-              console.log('检测到静音1秒，触发 onSilence 回调');
-              onSilence?.();
+              
+              // 在触发 onSilence 回调之前，先发送已积攒的音频片段（包括当前数据）
+              flushBuffer();
+              
+              console.log('检测到静音，已发送积攒的音频片段，触发 onSilence 回调');
+              setTimeout(() => {
+                onSilence?.();
+              }, 1000);
             }
           }
         } else if (rms >= SPEECH_THRESHOLD) {
@@ -100,28 +134,33 @@ export default function useAudioRecorder({
       }
     }
 
-    // 原有的音频数据处理逻辑
-    appendToBuffer(uint8Array);
-
-    if (buffer.length >= BUFFER_SIZE) {
-      const toSend = new Uint8Array(buffer.slice(0, BUFFER_SIZE));
-      buffer = new Uint8Array(buffer.slice(BUFFER_SIZE));
+    // 检查 buffer 是否达到 BUFFER_SIZE（兜底逻辑：如果没有触发静音，则定期发送）
+    const currentBuffer = bufferRef.current;
+    if (currentBuffer.length >= BUFFER_SIZE) {
+      const toSend = new Uint8Array(currentBuffer.slice(0, BUFFER_SIZE));
+      bufferRef.current = new Uint8Array(currentBuffer.slice(BUFFER_SIZE));
 
       const regularArray = String.fromCharCode(...toSend);
       const base64 = btoa(regularArray);
 
+      console.log(`Buffer 达到 ${BUFFER_SIZE} 字节，发送音频片段`);
       onAudioRecorded(base64);
     }
   };
 
   const start = async () => {
     try {
-    if (!audioRecorder.current) {
-      audioRecorder.current = new Recorder(handleAudioData);
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    await audioRecorder.current.start(stream);
-    setMediaRecorder(audioRecorder.current.mediaRecorder);
+      // console.log('start----start00000')
+      // 重置 buffer
+      bufferRef.current = new Uint8Array(0);
+      
+      if (!audioRecorder.current) {
+        console.log(audioRecorder.current, 'audioRecorder.current----audioRecorder.current00000')
+        audioRecorder.current = new Recorder(handleAudioData);
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      await audioRecorder.current.start(stream);
+      setMediaRecorder(audioRecorder.current.mediaRecorder);
     } catch (error) {
       console.error('Failed to start audio recorder:', error);
       throw error;
@@ -129,8 +168,12 @@ export default function useAudioRecorder({
   };
 
   const stop = async () => {
+    // 停止前，发送剩余的音频数据
+    flushBuffer();
     await audioRecorder.current?.stop();
     setMediaRecorder(null);
+    // 重置 buffer
+    bufferRef.current = new Uint8Array(0);
   };
 
   return { start, stop, mediaRecorder };

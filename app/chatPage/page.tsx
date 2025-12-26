@@ -29,6 +29,9 @@ export default function ChatPage() {
   const [isSilence, setIsSilence] = useState(true)
   const [isAudioPlaying, setIsAudioPlaying] = useState(false) // 音频播放状态
   
+  // 使用 ref 存储 isSilence 的实时值，避免闭包问题
+  const isSilenceRef = useRef(true)
+  
   // 流式TTS播放（用于接收WebSocket文本片段）
   const streamingTTS = useStreamingTTS({
     enabled: isSessionActive,
@@ -100,8 +103,10 @@ export default function ChatPage() {
       // 将录制的音频数据发送到WebSocket
       // 使用 getIsPlaying() 获取实时状态，而不是 isPlaying state（可能有延迟）
       const isCurrentlyPlaying = streamingTTS.getIsPlaying()
-      console.log('实时播放状态:', isCurrentlyPlaying, 'state状态:', isSilence)
-      if(!isCurrentlyPlaying) {
+      // 使用 ref 获取实时的 isSilence 值，避免闭包问题
+      const currentIsSilence = isSilenceRef.current
+      console.log('实时播放状态:', isCurrentlyPlaying, '实时静音状态:', currentIsSilence)
+      if(!isCurrentlyPlaying && !currentIsSilence) {
         sendAudioData(base64AudioData)
       }
     },
@@ -111,14 +116,17 @@ export default function ChatPage() {
       const currentPhase = phaseTask.getCurrentPhase()
       const remainingTime = phaseTask.getRemainingTime()
       console.log('检测到静音1秒，发送用户停止说话消息', currentPhase, remainingTime)
+      // 同时更新 state 和 ref
       setIsSilence(true)
-      sendUserSpeechEnd({
-        name: currentPhase?.name,
-        duration: currentPhase?.duration,
-        type: currentPhase?.type,
-        desc: currentPhase?.desc,
-        remainingTime: remainingTime,
-      })
+      isSilenceRef.current = true
+        sendUserSpeechEnd({
+          name: currentPhase?.name,
+          duration: currentPhase?.duration,
+          type: currentPhase?.type,
+          desc: currentPhase?.desc,
+          remainingTime: remainingTime,
+        })
+      
       // 记录提问次数
       addQuestionCount(1)
     },
@@ -126,7 +134,10 @@ export default function ChatPage() {
     onNonSilence: () => {
       console.log('检测到用户开始讲话，发送用户开始说话消息，打断TTS播放')
       sendUserSpeechStart()
+      // 同时更新 state 和 ref
       setIsSilence(false)
+      isSilenceRef.current = false
+      console.log('设置 isSilence 为 false，当前 ref 值:', isSilenceRef.current)
       // 打断流式TTS播放（清空队列和文本）
       streamingTTS.interrupt()
     },
@@ -136,17 +147,23 @@ export default function ChatPage() {
     phases: taskPlan?.phases || [],
     onPhaseStart: async (phase, index) => {
       // 阶段开始：播放 startText
+      console.log(phase, 'phase----phase111')
       setMessageContent(phase.startText)
       streamingTTS.interrupt()
       setTimeout(async () => {
+        streamingTTS.interrupt()
         await playAudio.play({ type: 'text', content: phase.startText })
-      }, 2000)
+      }, 1000)
     },
     onPhaseEnd: async (phase, index) => {
       // 阶段结束：播放 endText，然后显示奖励
+      console.log(phase, 'phase----phase00000')
       setMessageContent(phase.endText)
       streamingTTS.interrupt()
-      await playAudio.play({ type: 'text', content: phase.endText })
+      setTimeout(async () => {
+        streamingTTS.interrupt()
+        await playAudio.play({ type: 'text', content: phase.endText })
+      }, 1000)
       
       // 记录阶段时间到localStorage
       // type === 1 是学习时间，type === 2 是休息时间
@@ -181,6 +198,11 @@ export default function ChatPage() {
     showRewardRef.current = phaseTask.showReward
   }, [phaseTask.showReward])
 
+  // 同步 isSilence state 到 ref，确保 ref 始终是最新值
+  useEffect(() => {
+    isSilenceRef.current = isSilence
+  }, [isSilence])
+
   // WebSocket管理（页面加载时即连接，用于发送配置数据）
   const { 
     sendAudioData, 
@@ -200,14 +222,12 @@ export default function ChatPage() {
       if (!playAudio.getIsPlaying()) {
         streamingTTS.addText(textContent)
       }
-      // streamingTTS.interrupt();
-      
     },
     onTaskPlan: async (taskPlan: any) => {
       if (phaseTask.getIsStarted()) return
       console.log('onTaskPlan12345', taskPlan)
       taskPlan.phases.forEach((phase: any) => {
-        phase.duration = 60
+        phase.duration = 30
       })
       setTaskPlan(taskPlan)
       const phasesText = taskPlan?.phases
@@ -252,33 +272,14 @@ export default function ChatPage() {
       console.log('4567890', phasesText)
       // play 方法内部会自动等待 TTS 服务初始化完成
       setTimeout(async () => {
+      streamingTTS.interrupt()
       await playAudio.play({ type: 'text', content: playPhasesText })
       await playAudio.play({ type: 'text', content: '请问需要调整吗？' })
-      }, 2000)
+      await audioRecorder.start()
+      }, 1000)
       // 2. 提取 phases 数组中的 desc 和 duration，拼接成指定格式
     },
     onPlanConfirm: async (planConfirm: any) => {
-      // console.log('onPlanConfirm12345', planConfirm)
-      // const phasesText = taskPlan?.phases
-      //   ?.map((phase: any) => {
-      //     // duration 是秒数，转换为分钟，不足1分钟时显示秒
-      //     const minutes = Math.floor(phase.duration / 60)
-      //     const seconds = phase.duration % 60
-      //     let timeText = ''
-      //     if (minutes > 0) {
-      //       timeText = seconds > 0 ? `${minutes}分钟${seconds}秒` : `${minutes}分钟`
-      //     } else {
-      //       timeText = `${seconds}秒`
-      //     }
-      //     return `${phase.desc}：${timeText}`
-      //   })
-      //   .join('\n')
-      
-      // // 3. 调用 setMessageContent 设置消息内容
-      // setMessageContent(phasesText)
-      // streamingTTS.interrupt()
-      // console.log('4567890', phasesText)
-      // await playAudio.play({ type: 'text', content: phasesText })
       if (!phaseTask.getIsStarted()) {
         phaseTask.startPhase(0)
       }
@@ -300,7 +301,6 @@ export default function ChatPage() {
           // await pagPlayer.play('/pag/voice-input.pag').catch((error) => {
           //   console.warn('PAG 动画播放失败，继续执行:', error)
           // })
-          await audioRecorder.start()
         }, 500)
         // 发送后清除配置数据，避免重复发送
         clearBasicInfo()

@@ -55,6 +55,8 @@ export function usePhaseTask(
   const isStartedRef = useRef<boolean>(false)
   const currentPhaseIndexRef = useRef<number>(-1)
   const remainingTimeRef = useRef<number>(0)
+  // 防止 onPhaseEnd 重复调用
+  const hasCalledPhaseEndRef = useRef<boolean>(false)
 
   const currentPhase = currentPhaseIndex >= 0 && currentPhaseIndex < phases.length
     ? phases[currentPhaseIndex]
@@ -90,6 +92,8 @@ export function usePhaseTask(
     setProgress(0)
     startTimeRef.current = Date.now()
     pausedTimeRef.current = 0
+    // 重置 onPhaseEnd 调用标志
+    hasCalledPhaseEndRef.current = false
 
     // 触发阶段开始回调
     onPhaseStart?.(phase, index)
@@ -105,8 +109,12 @@ export function usePhaseTask(
           remainingTimeRef.current = 0 // 更新 ref
           setProgress(1)
           
-          // 触发阶段结束回调
-          onPhaseEnd?.(phase, index)
+          // 防止重复调用 onPhaseEnd
+          if (!hasCalledPhaseEndRef.current) {
+            hasCalledPhaseEndRef.current = true
+            // 触发阶段结束回调
+            onPhaseEnd?.(phase, index)
+          }
           
           return 0
         }
@@ -137,6 +145,8 @@ export function usePhaseTask(
       setRemainingTime(pausedTimeRef.current)
       remainingTimeRef.current = pausedTimeRef.current // 更新 ref
       setIsPhaseActive(true)
+      // 重置 onPhaseEnd 调用标志
+      hasCalledPhaseEndRef.current = false
       
       timerRef.current = setInterval(() => {
         setRemainingTime((prev) => {
@@ -146,7 +156,13 @@ export function usePhaseTask(
             setRemainingTime(0)
             remainingTimeRef.current = 0 // 更新 ref
             setProgress(1)
-            onPhaseEnd?.(currentPhase, currentPhaseIndex)
+            
+            // 防止重复调用 onPhaseEnd
+            if (!hasCalledPhaseEndRef.current) {
+              hasCalledPhaseEndRef.current = true
+              onPhaseEnd?.(currentPhase, currentPhaseIndex)
+            }
+            
             return 0
           }
           
